@@ -1,0 +1,33 @@
+name: Bug Report
+description: Report a bug in RealChain smart contracts, backend API, or frontend UI
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Smart Contracts (Solidity / Hardhat)
+        - Backend API / Indexer
+        - Frontend UI / Sandbox Mode
+        - Documentation / Setup
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and include any error logs or tx hashes.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Run ...
+        3. Observe ...
+    validations:
+      required: true

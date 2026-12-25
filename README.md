@@ -4,15 +4,18 @@
 
 ### Fractional Real-Estate Settlement · Snapshot-Secured USDC Yield · O(1) Dividend Engine
 
-[![Network](https://img.shields.io/badge/Network-Base_Sepolia_(84532)-0052FF?style=for-the-badge&logo=ethereum)](https://sepolia.basescan.org)
+[![Live Demo](https://img.shields.io/badge/Live_Demo-real--chain--pi.vercel.app-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://real-chain-pi.vercel.app/)
+[![CI](https://img.shields.io/github/actions/workflow/status/AyushX1602/Real-Chain/ci.yml?style=for-the-badge&label=CI)](https://github.com/AyushX1602/Real-Chain/actions/workflows/ci.yml)
+[![Stars](https://img.shields.io/github/stars/AyushX1602/Real-Chain?style=for-the-badge&color=f59e0b)](https://github.com/AyushX1602/Real-Chain/stargazers)
+[![Network](https://img.shields.io/badge/Network-Base_Sepolia_(84532)-0052FF?style=for-the-badge&logo=ethereum&logoColor=white)](https://sepolia.basescan.org)
 [![Tests](https://img.shields.io/badge/Hardhat_Tests-35_Passing-22c55e?style=for-the-badge)](test/)
-[![Backend](https://img.shields.io/badge/API-Express_5_+_MongoDB-16a34a?style=for-the-badge)](backend/)
-[![Frontend](https://img.shields.io/badge/UI-React_18_+_Vite_7-2563eb?style=for-the-badge)](frontend/)
 [![License](https://img.shields.io/badge/License-Apache_2.0-64748b?style=for-the-badge)](LICENSE)
 
 **Split any property into 100 fractional ERC-20 shares · Distribute net monthly rent in USDC · Trade peer-to-peer anytime**
 
 Try real Base Sepolia smart contracts in one click with **Sandbox Mode** (pre-funded **Demo Owner** & **Demo Investor** personas — zero MetaMask install or test ETH required).
+
+**[Launch Live Demo →](https://real-chain-pi.vercel.app/)** · **[Architecture](#system-architecture)** · **[O(1) Gas Benchmark](#2-algorithmic-cost-optimization--on--o1-settlement-engine)** · **[Quick Start](#quick-start)** · **[Contributing](CONTRIBUTING.md)**
 
 </div>
 
@@ -283,6 +286,12 @@ cd frontend && npm run dev
 ```
 
 ---
+
+## Contributing & Security
+
+- **Contributions welcome!** See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup, running the 35-test Hardhat suite, and pull request guidelines.
+- **Security disclosures:** See [SECURITY.md](SECURITY.md) for reporting smart contract or API vulnerabilities.
+- If you found the snapshot-attack PoC, O(1) accumulator benchmark, or hybrid CQRS architecture useful, consider giving the repo a **star**!
 
 ## License
 
