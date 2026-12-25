@@ -9,6 +9,7 @@ import Icon from "../components/Icon";
 import UGFBadge from "../components/UGFBadge";
 import CostBanner from "../components/CostBanner";
 import ConnectGate from "../components/ConnectGate";
+import BlockchainVerifiedBadge from "../components/reconciliation/BlockchainVerifiedBadge";
 import {
   GasMethodBadge,
   ContractMethodBadge,
@@ -517,7 +518,8 @@ export default function OwnerDashboard() {
             <h1>Owner <span className="accent">control room</span></h1>
             <p>Deposit USDC rent, launch new properties, and keep owner assets tied to the right wallet.</p>
           </div>
-          <div className="flex gap-3 items-center">
+          <div className="flex gap-3 items-center" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
+            <BlockchainVerifiedBadge />
             <span className="role-badge is-owner"><Icon name="star" size={12} /> Owner</span>
             <SyncButton toast={toast} />
             <button

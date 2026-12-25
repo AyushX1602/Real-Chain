@@ -11,6 +11,7 @@ const IndexerCheckpointSchema = new mongoose.Schema({
   contractAddress: { type: String, required: true, lowercase: true },
   eventName:       { type: String, required: true },
   lastBlock:       { type: Number, required: true, default: 0 },
+  lastBlockHash:   { type: String, lowercase: true, default: null },
 }, {
   timestamps: true,
 });

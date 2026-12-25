@@ -31,6 +31,7 @@ const Transaction = require("../models/Transaction");
 const Holding = require("../models/Holding");
 const Epoch = require("../models/Epoch");
 const IndexerCheckpoint = require("../models/IndexerCheckpoint");
+const IndexedEvent = require("../models/IndexedEvent");
 const logger = require("../logger");
 
 const POLL_MS = 20_000;
@@ -72,10 +73,14 @@ const ABI_TOKEN = [
 ];
 const ABI_RENTAL = [
   "event RentalDeposited(uint256 indexed epochIndex,uint256 amount,uint256 timestamp)",
+  "event DividendClaimed(address indexed user,uint256 indexed epochIndex,uint256 amount)",
   "event AllDividendsClaimed(address indexed user,uint256 totalAmount,uint256 epochCount)",
   "event DividendsClaimed(address indexed user,uint256 amount)",
   "function epochCount() view returns (uint256)",
   "function getEpoch(uint256) view returns (uint256 totalAmount,uint256 snapshotTime,uint256 timestamp)",
+];
+const ABI_RENTAL_V2_EVENTS = [
+  "event RentalDeposited(uint256 amount,uint256 distributed,uint256 dust,uint256 newAccRewardPerToken)",
 ];
 const ABI_MARKET = [
   "event TokensBought(address indexed buyer,address indexed seller,uint256 tokenAmount,uint256 usdcCost)",
@@ -113,12 +118,45 @@ async function getCheckpoint(chainId, addr, event, latest) {
   }
   return START_BLOCK;
 }
-async function setCheckpoint(chainId, addr, event, block) {
+async function setCheckpoint(chainId, addr, event, block, blockHash = null) {
+  const update = { lastBlock: block };
+  if (blockHash) update.lastBlockHash = String(blockHash).toLowerCase();
   await IndexerCheckpoint.findOneAndUpdate(
     { chainId, contractAddress: addr.toLowerCase(), eventName: event },
-    { lastBlock: block },
+    update,
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
+}
+
+async function getSafeLatestBlock(provider) {
+  const latest = await provider.getBlockNumber();
+  const confirmations = Number(process.env.INDEXER_CONFIRMATIONS ?? process.env.RECONCILIATION_CONFIRMATIONS ?? 0);
+  const safeConfirmations = Number.isFinite(confirmations) && confirmations > 0 ? Math.trunc(confirmations) : 0;
+  return Math.max(0, Number(latest) - safeConfirmations);
+}
+
+async function recordCanonicalEvent(log, ctx, eventName) {
+  const contractAddress = String(log.address || ctx.contractAddress || "").toLowerCase();
+  const transactionHash = String(log.transactionHash || "").toLowerCase();
+  const logIndex = Number(log.index ?? log.logIndex ?? 0);
+  if (!contractAddress || !transactionHash) return { inserted: true };
+  try {
+    await IndexedEvent.create({
+      chainId: ctx.chainId,
+      contractAddress,
+      transactionHash,
+      logIndex,
+      eventName,
+      propertyId: ctx.propertyId ?? null,
+      blockNumber: Number(log.blockNumber || 0),
+      blockHash: log.blockHash ? String(log.blockHash).toLowerCase() : null,
+      orphaned: false,
+    });
+    return { inserted: true };
+  } catch (e) {
+    if (e?.code === 11000) return { inserted: false }; // already processed — idempotent skip
+    throw e;
+  }
 }
 
 // Generic chunked log scanner. Adapts chunk size automatically when RPC
@@ -167,7 +205,12 @@ async function scanLogs(provider, contract, eventName, fromBlock, latest, handle
       try { await handler(log, ctx); }
       catch (e) { logger.warn({ event: eventName, txHash: log.transactionHash, err: e.message }, "indexer: handler failed"); }
     }
-    await setCheckpoint(ctx.chainId, contract.target, eventName, to);
+    let lastBlockHash = null;
+    try {
+      const hdr = await provider.getBlock(to);
+      if (hdr?.hash) lastBlockHash = String(hdr.hash).toLowerCase();
+    } catch { /* non-fatal */ }
+    await setCheckpoint(ctx.chainId, contract.target, eventName, to, lastBlockHash);
     cursor = to + 1;
     if (cursor <= latest) await sleep(CHUNK_DELAY_MS); // pace requests
   }
@@ -175,6 +218,10 @@ async function scanLogs(provider, contract, eventName, fromBlock, latest, handle
 
 async function upsertTransfer(log, ctx) {
   const { propertyId } = ctx;
+  // Idempotency guard: never apply the same canonical Transfer log twice.
+  const { inserted } = await recordCanonicalEvent(log, { ...ctx, contractAddress: log.address }, "Transfer");
+  if (!inserted) return;
+
   const from = log.args.from.toLowerCase();
   const to   = log.args.to.toLowerCase();
   const val  = BigInt(log.args.value);
@@ -347,8 +394,9 @@ async function indexProperty(provider, doc, chainId) {
   const ctx = { chainId, propertyId: doc.propertyId };
   const token = new ethers.Contract(doc.tokenAddress, ABI_TOKEN, provider);
   const rental = new ethers.Contract(doc.rentalAddress, ABI_RENTAL, provider);
+  const rentalV2 = new ethers.Contract(doc.rentalAddress, ABI_RENTAL_V2_EVENTS, provider);
   const market = new ethers.Contract(doc.marketAddress, ABI_MARKET, provider);
-  const latest = await provider.getBlockNumber();
+  const latest = await getSafeLatestBlock(provider);
 
   // Holdings ─ Transfer events
   const fromT = await getCheckpoint(chainId, doc.tokenAddress, "Transfer", latest);
@@ -368,6 +416,11 @@ async function indexProperty(provider, doc, chainId) {
       from: doc.owner,
       propertyId: doc.propertyId,
       amount: amountHuman,
+      amountRaw,
+      contractAddress: String(doc.rentalAddress).toLowerCase(),
+      logIndex: Number(log.index ?? log.logIndex ?? 0),
+      blockNumber: Number(log.blockNumber || 0),
+      blockHash: log.blockHash ? String(log.blockHash).toLowerCase() : null,
       gasMethod: "eth",
       status: "confirmed",
       chainId,
@@ -390,7 +443,49 @@ async function indexProperty(provider, doc, chainId) {
     );
   }, ctx);
 
-  // Claims (V1 AllDividendsClaimed + V2 DividendsClaimed)
+  // V2 RentalDeposited (different event signature than V1)
+  const fromDV2 = await getCheckpoint(chainId, doc.rentalAddress, "RentalDepositedV2", latest);
+  await scanLogs(provider, rentalV2, "RentalDeposited", fromDV2, latest, async (log) => {
+    const amountRaw = log.args.amount.toString();
+    const amountHuman = Number(log.args.amount) / 1e6;
+    await upsertTransaction({
+      txHash: log.transactionHash,
+      type: "deposit",
+      from: doc.owner,
+      propertyId: doc.propertyId,
+      amount: amountHuman,
+      amountRaw,
+      contractAddress: String(doc.rentalAddress).toLowerCase(),
+      logIndex: Number(log.index ?? log.logIndex ?? 0),
+      blockNumber: Number(log.blockNumber || 0),
+      blockHash: log.blockHash ? String(log.blockHash).toLowerCase() : null,
+      gasMethod: "eth",
+      status: "confirmed",
+      chainId,
+    });
+  }, ctx);
+
+  // Claims (V1 single-epoch DividendClaimed + V1 AllDividendsClaimed + V2 DividendsClaimed)
+  const fromCSingle = await getCheckpoint(chainId, doc.rentalAddress, "DividendClaimed", latest);
+  await scanLogs(provider, rental, "DividendClaimed", fromCSingle, latest, async (log) => {
+    await upsertTransaction({
+      txHash: log.transactionHash,
+      type: "claim",
+      from: log.args.user.toLowerCase(),
+      propertyId: doc.propertyId,
+      amount: Number(log.args.amount) / 1e6,
+      amountRaw: log.args.amount.toString(),
+      epochIds: [Number(log.args.epochIndex)],
+      contractAddress: String(doc.rentalAddress).toLowerCase(),
+      logIndex: Number(log.index ?? log.logIndex ?? 0),
+      blockNumber: Number(log.blockNumber || 0),
+      blockHash: log.blockHash ? String(log.blockHash).toLowerCase() : null,
+      gasMethod: "eth",
+      status: "confirmed",
+      chainId,
+    });
+  }, ctx);
+
   const fromC = await getCheckpoint(chainId, doc.rentalAddress, "AllDividendsClaimed", latest);
   await scanLogs(provider, rental, "AllDividendsClaimed", fromC, latest, async (log) => {
     await upsertTransaction({
@@ -399,6 +494,11 @@ async function indexProperty(provider, doc, chainId) {
       from: log.args.user.toLowerCase(),
       propertyId: doc.propertyId,
       amount: Number(log.args.totalAmount) / 1e6,
+      amountRaw: log.args.totalAmount.toString(),
+      contractAddress: String(doc.rentalAddress).toLowerCase(),
+      logIndex: Number(log.index ?? log.logIndex ?? 0),
+      blockNumber: Number(log.blockNumber || 0),
+      blockHash: log.blockHash ? String(log.blockHash).toLowerCase() : null,
       gasMethod: "eth",
       status: "confirmed",
       chainId,
@@ -413,6 +513,11 @@ async function indexProperty(provider, doc, chainId) {
       from: log.args.user.toLowerCase(),
       propertyId: doc.propertyId,
       amount: Number(log.args.amount) / 1e6,
+      amountRaw: log.args.amount.toString(),
+      contractAddress: String(doc.rentalAddress).toLowerCase(),
+      logIndex: Number(log.index ?? log.logIndex ?? 0),
+      blockNumber: Number(log.blockNumber || 0),
+      blockHash: log.blockHash ? String(log.blockHash).toLowerCase() : null,
       gasMethod: "eth",
       status: "confirmed",
       chainId,

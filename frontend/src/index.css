@@ -4289,17 +4289,17 @@ tr:hover td { background: var(--positivus-grey-warm); }
 
 /* ── Navbar — push the glass effect harder (kept opt-in via @supports) ──── */
 .navbar {
-  /* Keep the original sticky behaviour; deepen the glass treatment */
-  background: rgba(255, 255, 255, 0.55);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.32);
+  /* Keep the original sticky behaviour; solid enough so scrolled cards never bleed through */
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid rgba(25, 26, 35, 0.14);
   box-shadow: 0 8px 24px rgba(25, 26, 35, 0.06);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .navbar {
-    background: rgba(255, 255, 255, 0.18);
+    background: rgba(255, 255, 255, 0.9);
     backdrop-filter: blur(16px) saturate(160%);
     -webkit-backdrop-filter: blur(16px) saturate(160%);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
+    border-bottom: 1px solid rgba(25, 26, 35, 0.14);
   }
 }
 
@@ -4454,13 +4454,13 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover { background: #2D3340; }
 
 /* Navbar: cool-toned glass instead of the swamp-green of the previous attempt. */
 html[data-theme="dark"] .navbar {
-  background: rgba(11, 14, 18, 0.78);
+  background: rgba(11, 14, 18, 0.94);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 8px 24px var(--shadow-color);
 }
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   html[data-theme="dark"] .navbar {
-    background: rgba(11, 14, 18, 0.55);
+    background: rgba(11, 14, 18, 0.9);
     backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
   }

@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const router = express.Router();
 const { ethers } = require("ethers");
 const { issueNonce, SIWE_PREFIX } = require("../middleware/siwe");
+const { loadReconciliationConfig } = require("../config/reconciliation");
 const AuthUser = require("../models/AuthUser");
 const AuthNonce = require("../models/AuthNonce");
 const User = require("../models/User");
@@ -137,14 +138,29 @@ function verifyPassword(password, stored) {
   return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
 }
 
+function isReconciliationAdmin(userLike) {
+  if (!userLike) return false;
+  if (String(userLike.role || "").toLowerCase() === "admin") return true;
+  const cfg = loadReconciliationConfig();
+  const email = String(userLike.email || "").toLowerCase();
+  const wallet = String(userLike.wallet || userLike.assetWallet || "").toLowerCase();
+  if (email && cfg.adminEmails.includes(email)) return true;
+  if (wallet && cfg.adminWallets.includes(wallet)) return true;
+  return false;
+}
+
 function publicUser(user) {
-  return {
+  const base = {
     id: String(user._id),
     email: user.email,
     role: user.role,
     assetWallet: user.assetWallet || "",
     createdAt: user.createdAt,
     lastLoginAt: user.lastLoginAt,
+  };
+  return {
+    ...base,
+    isReconciliationAdmin: isReconciliationAdmin(base),
   };
 }
 
@@ -229,7 +245,14 @@ router.post("/wallet-login", async (req, res) => {
     return res.json({
       token,
       expiresIn: JWT_TTL_SECONDS,
-      user: { id: wallet, wallet, role, authType: "siwe", assetWallet: wallet },
+      user: {
+        id: wallet,
+        wallet,
+        role,
+        authType: "siwe",
+        assetWallet: wallet,
+        isReconciliationAdmin: isReconciliationAdmin({ wallet, role, assetWallet: wallet }),
+      },
     });
   } catch (err) {
     return res.status(401).json({ error: err.message || "Wallet login failed" });
@@ -410,5 +433,12 @@ router.patch("/me", requireJwt, async (req, res) => {
     return res.status(500).json({ error: err.message || "Profile update failed" });
   }
 });
+
+router.verifyJwt = verifyJwt;
+router.requireJwt = requireJwt;
+router.signJwt = signJwt;
+router.hashPassword = hashPassword;
+router.publicUser = publicUser;
+router.ROLES = ROLES;
 
 module.exports = router;
