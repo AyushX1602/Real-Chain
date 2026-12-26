@@ -12,6 +12,13 @@ const TransactionSchema = new mongoose.Schema({
   epochIds:    { type: [Number], default: undefined }, // claimed epoch indexes (claim txs)
   status:      { type: String, enum: ["pending", "confirmed", "failed"], default: "confirmed" },
   chainId:     { type: Number, default: 84532 },
+  // Canonical event provenance (added for idempotent indexing & reorg checks)
+  contractAddress: { type: String, lowercase: true, default: null },
+  logIndex:        { type: Number, default: null },
+  blockNumber:     { type: Number, default: null },
+  blockHash:       { type: String, lowercase: true, default: null },
+  amountRaw:       { type: String, default: null }, // exact uint256 string (USDC 6dp)
+  orphaned:        { type: Boolean, default: false },
 }, {
   timestamps: true,
 });
@@ -19,5 +26,6 @@ const TransactionSchema = new mongoose.Schema({
 // Index for fast wallet-based queries
 TransactionSchema.index({ from: 1, type: 1 });
 TransactionSchema.index({ propertyId: 1 });
+TransactionSchema.index({ chainId: 1, blockNumber: -1, orphaned: 1 });
 
 module.exports = mongoose.model("Transaction", TransactionSchema);

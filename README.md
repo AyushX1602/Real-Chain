@@ -170,6 +170,12 @@ flowchart LR
 - **Allowlisted Action Dispatcher (`POST /api/sandbox/execute`):** Accepts only `{ persona, action, propertyId, args }` across **9 allowlisted actions** (`createProperty`, `approveMarketplace`, `depositRental`, `claimAll`, `claimEpoch`, `buyFromOwner`, `createListing`, `buyFromListing`, `cancelListing`). Never accepts client-supplied contract addresses or raw calldata; resolves targets exclusively from on-chain `PropertyFactory.properties(propertyId)` and sets `cacheTimeout: -1` so back-to-back `approve` + action calls never reuse stale nonces.
 - **Auth & Security:** SIWE single-use nonce verification (`ethers.verifyMessage`), `scrypt` salted password hashing, constant-time `crypto.timingSafeEqual` HMAC-SHA256 JWTs (7d), strict production `JWT_SECRET` & CORS guards, and tiered IP rate limiting (`600 req/min` global, `60 req/min` writes/sandbox/faucet).
 
+### 5. Automated Financial Reconciliation Engine
+- **Exact `BigInt` Verification (`backend/services/reconciliation/`):** Periodically verifies MongoDB projections against confirmed on-chain state (`latest - confirmations`) for property ownership, token supply, investor holdings, rental epochs, and both V1 (`totalEpochDeposited == impliedClaimed + balance`) and V2 (`totalDeposited == totalClaimed + unclaimed + totalDust`) accounting invariants.
+- **Idempotent & Reorg-Safe Indexing:** Adds canonical `IndexedEvent` deduplication (`chainId`, `contractAddress`, `transactionHash`, `logIndex`), `lastBlockHash` checkpoint tracking, confirmation depth, V1 `DividendClaimed` indexing, and V2 `RentalDeposited` event handling.
+- **Safe Recovery & Auditability:** Distributed MongoDB lease locking, dry-run preview mode, `RECONCILIATION_AUTO_REPAIR=false` safe default, append-only `ReconciliationAuditLog`, RBAC-protected `/api/admin/reconciliation/*` endpoints, and the **`/admin/reconciliation`** Financial Health Center dashboard.
+- **Docs:** [Overview](docs/financial-reconciliation.md) · [Architecture](docs/reconciliation-architecture.md) · [Recovery & Migrations](docs/reconciliation-recovery.md) · [Testing & Benchmarks](docs/reconciliation-testing.md)
+
 ---
 
 ## Repository Structure

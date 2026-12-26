@@ -14,7 +14,7 @@ const AuthUserSchema = new mongoose.Schema({
   },
   role: {
     type: String,
-    enum: ["owner", "investor", "tenant"],
+    enum: ["owner", "investor", "tenant", "admin"],
     required: true,
   },
   assetWallet: {

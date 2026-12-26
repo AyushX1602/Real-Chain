@@ -26,6 +26,7 @@ import Analytics from "./pages/Analytics";
 import Activity from "./pages/Activity";
 import DemoWalkthrough from "./pages/DemoWalkthrough";
 import About from "./pages/About";
+import FinancialReconciliation from "./pages/admin/FinancialReconciliation";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Navbar — Positivus-style: white bar, black text, lime accent, rounded buttons.
@@ -110,7 +111,12 @@ function Navbar() {
   const isOwnerNav = isSandbox
     ? sandboxRole === "owner"
     : (isOwnerSession || (!isAuthenticated && roleHint === "Owner"));
-  const authRoleLabel = authUser?.role === "owner" ? "Owner" : "Investor";
+  const isReconciliationAdmin = Boolean(
+    isAuthenticated && !isSandbox && (authUser?.role === "admin" || authUser?.isReconciliationAdmin === true)
+  );
+  const authRoleLabel = authUser?.role === "admin"
+    ? "Admin"
+    : authUser?.role === "owner" ? "Owner" : "Investor";
 
   return (
     <>
@@ -127,6 +133,11 @@ function Navbar() {
             {(account || isAuthenticated) && (
               <NavLink to={dashboardHref} className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
                 Dashboard
+              </NavLink>
+            )}
+            {isReconciliationAdmin && (
+              <NavLink to="/admin/reconciliation" className={({ isActive }) => `nav-link ${isActive ? "active" : ""}`}>
+                Reconciliation
               </NavLink>
             )}
             {!isOwnerNav && (account || isAuthenticated) && (
@@ -523,6 +534,23 @@ function OwnerRoute({ children }) {
   return children;
 }
 
+function AdminRoute({ children }) {
+  const { isAuthenticated, user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="container" style={{ padding: "48px 0", textAlign: "center", opacity: 0.7 }}>
+        Verifying administrator access…
+      </div>
+    );
+  }
+  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const allowed = user?.role === "admin" || user?.isReconciliationAdmin === true;
+  if (!allowed) {
+    return <Navigate to={user?.role === "owner" ? "/owner" : "/investor"} replace />;
+  }
+  return children;
+}
+
 // TenantRoute removed — /tenant now redirects to /investor via Navigate
 
 export default function App() {
@@ -538,6 +566,7 @@ export default function App() {
           <Route path="/about" element={<About />} />
           <Route path="/marketplace"   element={<Home />} />
           <Route path="/admin"         element={<OwnerRoute><OwnerDashboard /></OwnerRoute>} />
+          <Route path="/admin/reconciliation" element={<AdminRoute><FinancialReconciliation /></AdminRoute>} />
           <Route path="/owner"         element={<OwnerRoute><OwnerDashboard /></OwnerRoute>} />
           <Route path="/investor"      element={<ProtectedRoute><InvestorDashboard /></ProtectedRoute>} />
           <Route path="/tenant"        element={<Navigate to="/investor" replace />} />

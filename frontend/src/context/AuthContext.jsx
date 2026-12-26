@@ -5,6 +5,7 @@ const AuthContext = createContext(null);
 const TOKEN_KEY = "realchain-auth-token";
 
 function dashboardForRole(role) {
+  if (role === "admin") return "/admin/reconciliation";
   if (role === "owner") return "/admin";
   if (role === "tenant" || role === "investor") return "/investor";
   return "/marketplace";

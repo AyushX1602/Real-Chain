@@ -28,6 +28,7 @@ require("dotenv").config({ path: envPath });
 
 const logger = require("./logger");
 const indexer = require("./jobs/indexer");
+const reconciliationJob = require("./jobs/reconciliation.job");
 
 const app = express();
 app.set("trust proxy", 1); // Render / reverse proxy compatibility for express-rate-limit
@@ -124,6 +125,9 @@ app.use("/api/market", require("./routes/market"));
 // Platform-wide aggregated stats for the Live Stats Banner.
 app.use("/api/stats", requireDb, require("./routes/stats"));
 
+// Automated Financial Reconciliation Engine — Admin APIs (RBAC-protected).
+app.use("/api/admin/reconciliation", require("./routes/reconciliation.routes"));
+
 
 // ── Root welcome route ───────────────────────────────────────────────────────
 app.get("/", (_req, res) => {
@@ -142,6 +146,7 @@ app.get("/api/health", (req, res) => {
     timestamp: new Date().toISOString(),
     mongodb: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
     indexer: process.env.ENABLE_INDEXER === "true" ? "enabled" : "disabled",
+    reconciliation: reconciliationJob.getScheduleStatus(),
     nodeEnv: process.env.NODE_ENV || "development",
   });
 });
@@ -158,6 +163,7 @@ mongoose
   .then(() => {
     logger.info({ uri: MONGODB_URI }, "MongoDB connected");
     indexer.start();
+    reconciliationJob.start();
   })
   .catch((err) => {
     logger.error({ err: err.message }, "MongoDB connection error");
@@ -175,6 +181,7 @@ app.listen(PORT, "0.0.0.0", () => {
 function shutdown(signal) {
   logger.info({ signal }, "shutting down");
   indexer.stop();
+  reconciliationJob.stop();
   mongoose.connection.close().finally(() => process.exit(0));
 }
 process.on("SIGTERM", () => shutdown("SIGTERM"));

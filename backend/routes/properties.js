@@ -85,13 +85,18 @@ router.post("/sync", async (req, res) => {
     const fs = require("fs");
 
     const addrPath = path.resolve(__dirname, "../../deployed-addresses.json");
-    if (!fs.existsSync(addrPath)) {
-      return res.status(400).json({ error: "deployed-addresses.json not found. Deploy contracts first." });
+    const fileAddresses = fs.existsSync(addrPath)
+      ? JSON.parse(fs.readFileSync(addrPath, "utf8"))
+      : {};
+    const factoryAddress = fileAddresses.factory || process.env.VITE_PROPERTY_FACTORY_ADDRESS;
+    if (!factoryAddress) {
+      return res.status(400).json({ error: "No factory address configured (set VITE_PROPERTY_FACTORY_ADDRESS or deployed-addresses.json)" });
     }
-    const addresses = JSON.parse(fs.readFileSync(addrPath, "utf8"));
-    if (!addresses.factory) {
-      return res.status(400).json({ error: "No factory address in deployed-addresses.json" });
-    }
+    const addresses = {
+      ...fileAddresses,
+      factory: factoryAddress,
+      network: fileAddresses.network || process.env.VITE_NETWORK_MODE || "baseSepolia",
+    };
 
     const isLocal = String(addresses.network || "").toLowerCase() === "localhost" ||
       String(addresses.network || "").toLowerCase() === "hardhat";
